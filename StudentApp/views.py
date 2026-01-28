@@ -6,6 +6,7 @@ from django.contrib.auth.models import User
 from django.contrib import messages
 from django.utils import timezone
 import string
+import uuid
 import random
 from decimal import Decimal
 from django.db.models import Q, Sum
@@ -260,88 +261,93 @@ def pay_fee(request):
     try:
         student = request.user.student
     except AttributeError:
-        # Redirect if user is not a student (e.g., admin)
         return redirect('dashboard')
 
-    # 1. Calculate Balance
+    # --- CALCULATION LOGIC (Always runs) ---
     course_price = student.course.price
-    # Sum of all previous payments
     total_paid = FeePayment.objects.filter(student=student).aggregate(Sum('amount'))['amount__sum'] or Decimal('0.00')
     balance_remaining = course_price - total_paid
 
-    # 2. Get EMI Details
-    # Get the oldest unpaid EMI to show as "Next Installment"
     next_emi = FeeInstallment.objects.filter(student=student, is_paid=False).order_by('due_date').first()
     pending_count = FeeInstallment.objects.filter(student=student, is_paid=False).count()
 
-    # --- LOGIC FIX: Ensure EMI amount never exceeds actual Balance ---
-    # This fixes the issue where EMI shows ₹18,000 but Balance is only ₹16,000
-    if next_emi:
-        if next_emi.amount > balance_remaining:
-            next_emi.amount = balance_remaining
+    if next_emi and next_emi.amount > balance_remaining:
+        next_emi.amount = balance_remaining
 
-    # 3. Handle Payment Submission
+    # --- HANDLE POST REQUESTS ---
     if request.method == 'POST':
-        try:
-            payment_type = request.POST.get('payment_option')
-            mode = request.POST.get('payment_mode') 
+        
+        # === SCENARIO 1: CONFIRM PAYMENT (Coming back from Gateway) ===
+        if request.POST.get('confirm_payment') == 'YES':
+            try:
+                # Get the final amount confirmed on the gateway
+                amount = Decimal(request.POST.get('final_amount'))
+                mode = request.POST.get('payment_mode')
 
-            # Determine Amount based on user choice
-            if payment_type == 'next_emi' and next_emi:
-                amount = next_emi.amount
-            elif payment_type == 'full_balance':
-                amount = balance_remaining
-            else:
-                # Custom amount input
-                amount = Decimal(request.POST.get('custom_amount'))
-
-            # Validation
-            if amount <= 0:
-                 messages.error(request, "Invalid amount.")
-            elif amount > balance_remaining:
-                 messages.error(request, f"Cannot pay more than balance (₹{balance_remaining}).")
-            else:
-                # --- A. Record the Payment ---
+                # 1. SAVE TO DB
                 FeePayment.objects.create(student=student, amount=amount, mode=mode)
 
-                # --- B. Update EMI Status (Partial Payment Logic) ---
-                # We loop through unpaid EMIs and "fill them up" with the paid amount
+                # 2. UPDATE EMIs
                 pending_emis = FeeInstallment.objects.filter(student=student, is_paid=False).order_by('due_date')
-                
                 money_to_allocate = amount
                 
                 for emi in pending_emis:
-                    if money_to_allocate <= 0:
-                        break
-                    
+                    if money_to_allocate <= 0: break
                     if money_to_allocate >= emi.amount:
-                        # Payment covers this full EMI
                         money_to_allocate -= emi.amount
                         emi.is_paid = True
                         emi.save()
                     else:
-                        # Payment is partial (e.g., Pay 2k for 18k EMI)
-                        # Reduce the EMI amount so next time it shows less
                         emi.amount = emi.amount - money_to_allocate
                         emi.save()
-                        money_to_allocate = 0 # All money used
+                        money_to_allocate = 0
 
-                # --- C. Check Full Course Completion ---
+                # 3. CHECK FULL COMPLETION
                 new_total_paid = total_paid + amount
-                # Use a small buffer (1.00) for decimal comparison safety
                 if new_total_paid >= (course_price - Decimal('1.00')):
                     student.is_fee_paid = True
                     student.save()
-                    # Mark all remaining installments as paid/cleared
                     FeeInstallment.objects.filter(student=student).update(is_paid=True)
 
-                messages.success(request, f"Payment of ₹{amount} successful!")
-                return redirect('dashboard')
+                # 4. REDIRECT TO SUCCESS
+                transaction_id = f"TXN-{uuid.uuid4().hex[:8].upper()}"
+                return redirect(f'/payment/success/?tx={transaction_id}&amt={amount}&date={timezone.now().date()}')
 
-        except (ValueError, TypeError):
-            messages.error(request, "Invalid amount entered.")
+            except (ValueError, TypeError):
+                messages.error(request, "Payment Error: Invalid Amount.")
+                return redirect('pay_fee')
 
-    # Render Template
+        # === SCENARIO 2: INITIAL SUBMISSION (Go to Gateway) ===
+        else:
+            try:
+                payment_type = request.POST.get('payment_option')
+                
+                # Determine Amount
+                if payment_type == 'next_emi' and next_emi:
+                    amount = next_emi.amount
+                elif payment_type == 'full_balance':
+                    amount = balance_remaining
+                else:
+                    amount = Decimal(request.POST.get('custom_amount'))
+
+                # Basic Validation
+                if amount <= 0:
+                    messages.error(request, "Invalid amount.")
+                    return redirect('pay_fee')
+                elif amount > balance_remaining:
+                    messages.error(request, f"Cannot pay more than balance (₹{balance_remaining}).")
+                    return redirect('pay_fee')
+                
+                # RENDER THE DUMMY GATEWAY PAGE
+                return render(request, 'student/payment_gateway.html', {
+                    'amount': amount,
+                    'student': student
+                })
+
+            except (ValueError, TypeError):
+                messages.error(request, "Invalid amount entered.")
+
+    # GET Request: Show Selection Form
     return render(request, 'student/pay_fee.html', {
         'student': student,
         'balance_remaining': balance_remaining,
@@ -349,6 +355,19 @@ def pay_fee(request):
         'pending_count': pending_count
     })
 
+# --- ADD THIS NEW VIEW FOR THE RECEIPT ---
+@login_required
+def payment_success(request):
+    tx_id = request.GET.get('tx')
+    amount = request.GET.get('amt')
+    date = request.GET.get('date')
+    
+    return render(request, 'student/payment_success.html', {
+        'tx_id': tx_id,
+        'amount': amount,
+        'date': date,
+        'student': request.user.student
+    })
 @login_required
 def view_id_card(request):
     try:

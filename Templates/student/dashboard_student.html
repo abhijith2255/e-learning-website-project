@@ -121,7 +121,7 @@
                     {% if balance <= 0 %}
                          <h3 class="text-success">Fully Paid <i class="fas fa-check-circle"></i></h3>
                     {% else %}
-                        <h3 class="text-danger">₹{{ balance }} Pending</h3>
+                        <h3 class="text-danger">₹{{ balance|floatformat:2 }} Pending</h3>
                         <small class="text-muted">Total Fee: ₹{{ student.course.price }}</small>
                         <br>
                         <a href="{% url 'pay_fee' %}" class="btn btn-warning btn-sm mt-3 w-100">

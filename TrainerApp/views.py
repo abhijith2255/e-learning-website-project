@@ -9,7 +9,7 @@ from .forms import ExamResultEditForm, TrainerLeaveForm, ExamResultForm, Conduct
 from StudentApp.services import check_exam_eligibility
 from django.utils import timezone
 from django.utils.timezone import localdate
-from django.db.models import Avg
+from django.db.models import Avg,Sum
 
 
 #####################################################################################################################################
@@ -100,6 +100,24 @@ def batch_students(request, batch_id):
         'pending_leaves': pending_leaves,
     })
 
+@login_required
+def student_detail(request, student_id):
+    """View full profile of a student"""
+    student = get_object_or_404(Student, id=student_id)
+    
+    total_fee = student.course.price 
+    payment_data = student.feepayment_set.aggregate(total=Sum('amount'))
+    paid_amount = payment_data['total'] or 0
+    balance = total_fee - paid_amount
+    
+    return render(request, 'trainer/student_details.html', {
+        'student': student,
+        'total_fee': total_fee,
+        'paid_amount': paid_amount,
+        'balance': balance
+    })
+
+
 ####################################################################################################################
 
 
@@ -119,6 +137,12 @@ def admin_mark_attendance(request):
         batches = Batch.objects.none()
 
     selected_batch_id = request.GET.get('batch_id')
+    
+    date_val = request.GET.get('date') or request.POST.get('date') or timezone.now().date()
+    
+    if not isinstance(date_val, str):
+        date_val = date_val.strftime('%Y-%m-%d')
+
     students = Student.objects.none()
 
     if selected_batch_id:
@@ -126,10 +150,15 @@ def admin_mark_attendance(request):
             batch = get_object_or_404(Batch, id=selected_batch_id)
         else:
             batch = get_object_or_404(Batch, id=selected_batch_id, trainer=user.trainer)
+        
         students = batch.students.all().select_related('user')
 
+        for student in students:
+            att_record = Attendance.objects.filter(student=student, date=date_val).first()
+            student.current_status = att_record.status if att_record else 'Present'
+
     if request.method == 'POST':
-        date = request.POST.get('date')
+        form_date = request.POST.get('date')
         marked_count = 0
         
         for student in students:
@@ -137,7 +166,7 @@ def admin_mark_attendance(request):
             if status:
                 Attendance.objects.update_or_create(
                     student=student, 
-                    date=date, 
+                    date=form_date, 
                     defaults={'status': status}
                 )
                 marked_count += 1
@@ -147,13 +176,14 @@ def admin_mark_attendance(request):
         else:
             messages.warning(request, "No attendance changes were detected.")
 
-        return redirect(f'{request.path}?batch_id={selected_batch_id}')
+        return redirect(f'{request.path}?batch_id={selected_batch_id}&date={form_date}')
 
     return render(request, 'trainer/mark_attendance.html', {
         'batches': batches,
         'students': students,
         'selected_batch_id': int(selected_batch_id) if selected_batch_id else None,
-        'today': timezone.now().date()
+        'selected_date': date_val, 
+        'today': timezone.now().date() 
     })
 
 @login_required

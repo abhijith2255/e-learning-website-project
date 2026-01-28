@@ -25,7 +25,7 @@
                         </div>
                         <div class="col-4">
                             <small class="text-muted fw-bold">TOTAL BALANCE</small>
-                            <h5 class="text-primary fw-bold mt-1">₹{{ balance_remaining }}</h5>
+                            <h5 class="text-primary fw-bold mt-1">₹{{ balance_remaining|floatformat:2 }}</h5>
                         </div>
                     </div>
                 </div>
@@ -79,7 +79,7 @@
                                         <strong>Pay Full Remaining Balance</strong>
                                         <div class="d-flex justify-content-between mt-1">
                                             <span class="text-muted">Clear all dues</span>
-                                            <span class="h5 text-success mb-0">₹{{ balance_remaining }}</span>
+                                            <span class="h5 text-success mb-0">₹{{ balance_remaining|floatformat:2 }}</span>
                                         </div>
                                     </label>
                                 </div>

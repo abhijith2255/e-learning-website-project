@@ -122,7 +122,10 @@
                                 <div class="row align-items-center">
                                     <label class="col-sm-2 col-form-label fw-bold text-end">Select Date:</label>
                                     <div class="col-sm-4">
-                                        <input type="date" name="date" class="form-control fw-bold" value="{{ today|date:'Y-m-d' }}" required>
+                                        <input type="date" name="date" class="form-control fw-bold" 
+                                               value="{{ selected_date }}" 
+                                               onchange="window.location.href='?batch_id={{ selected_batch_id }}&date=' + this.value"
+                                               required>
                                     </div>
                                     <div class="col-sm-6 text-end text-muted small">
                                         Today is {{ today|date:"l, F d, Y" }}
@@ -154,24 +157,27 @@
                                                     {% endif %}
                                                     
                                                     <div>
-                                                        <div class="fw-bold text-dark">{{ student.user }} {{ student.user.last_name }}</div>
+                                                        <div class="fw-bold text-dark">{{ student.user.first_name }} {{ student.user.last_name }}</div>
                                                         <div class="small text-muted">ID: {{ student.student_id }}</div>
                                                     </div>
                                                 </div>
                                             </td>
                                             
                                             <td class="text-center">
-                                                <input type="radio" class="btn-check" name="status_{{ student.id }}" id="p_{{ student.id }}" value="Present" checked>
+                                                <input type="radio" class="btn-check" name="status_{{ student.id }}" id="p_{{ student.id }}" value="Present" 
+                                                {% if student.current_status == 'Present' %}checked{% endif %}>
                                                 <label class="btn btn-outline-success w-75 rounded-pill btn-sm" for="p_{{ student.id }}">P</label>
                                             </td>
-                                            
+
                                             <td class="text-center">
-                                                <input type="radio" class="btn-check" name="status_{{ student.id }}" id="a_{{ student.id }}" value="Absent">
+                                                <input type="radio" class="btn-check" name="status_{{ student.id }}" id="a_{{ student.id }}" value="Absent"
+                                                {% if student.current_status == 'Absent' %}checked{% endif %}>
                                                 <label class="btn btn-outline-danger w-75 rounded-pill btn-sm" for="a_{{ student.id }}">A</label>
                                             </td>
-                                            
+
                                             <td class="text-center">
-                                                <input type="radio" class="btn-check" name="status_{{ student.id }}" id="l_{{ student.id }}" value="Late">
+                                                <input type="radio" class="btn-check" name="status_{{ student.id }}" id="l_{{ student.id }}" value="Late"
+                                                {% if student.current_status == 'Late' %}checked{% endif %}>
                                                 <label class="btn btn-outline-warning w-75 rounded-pill btn-sm" for="l_{{ student.id }}">L</label>
                                             </td>
                                         </tr>

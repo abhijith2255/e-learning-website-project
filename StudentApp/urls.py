@@ -28,6 +28,7 @@ urlpatterns = [
     path('schedule/', views.my_schedule, name='my_schedule'),
     path('lesson-plan/', views.lesson_plan, name='lesson_plan'),
     path('documents/upload/', views.upload_documents, name='upload_documents'),
+    path('payment/success/', views.payment_success, name='payment_success'),
     
 
 ]
